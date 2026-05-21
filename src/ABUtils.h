@@ -18,6 +18,7 @@
 #include <list>
 #include <map>
 #include <string>
+#include <unordered_set>
 
 void AddCreatureToMapCreatureList(Creature* creature, bool addToCreatureList = true, bool forceRecalculation = false);
 void RemoveCreatureFromMapData(Creature* creature);
@@ -46,7 +47,7 @@ bool isDungeonInDisabledDungeonIds(uint32 dungeonId);
 bool isDungeonInMinPlayerMap(uint32 dungeonId, bool isHeroic);
 
 void LoadForcedCreatureIdsFromString(std::string creatureIds, int forcedPlayerCount);
-std::list<uint32> LoadDisabledDungeons(std::string dungeonIdString);
+std::unordered_set<uint32> LoadDisabledDungeons(std::string dungeonIdString);
 std::map <uint32, uint32> LoadDistanceCheckOverrides(std::string dungeonIdString);
 std::map <uint8 , AutoBalanceLevelScalingDynamicLevelSettings> LoadDynamicLevelOverrides(std::string dungeonIdString);
 std::map <uint32, AutoBalanceInflectionPointSettings> LoadInflectionPointOverrides(std::string dungeonIdString);

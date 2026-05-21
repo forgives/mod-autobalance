@@ -37,7 +37,9 @@ void AddCreatureToMapCreatureList(Creature* creature, bool addToCreatureList, bo
 
     Map*                     map            = creature->GetMap();
     InstanceMap*             instanceMap    = map->ToInstanceMap();
-    AutoBalanceMapInfo*      mapABInfo      = GetMapInfo(instanceMap);
+    AutoBalanceMapInfo*      mapABInfo      = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
     AutoBalanceCreatureInfo* creatureABInfo = creature->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
 
     //
@@ -238,8 +240,6 @@ void AddCreatureToMapCreatureList(Creature* creature, bool addToCreatureList, bo
     //
     else
     {
-        creatureABInfo->UnmodifiedLevel = creatureABInfo->UnmodifiedLevel;
-
         LOG_DEBUG("module.AutoBalance", "AutoBalance::AddCreatureToMapCreatureList: Creature {} ({}) | Original level set to ({}).",
             creature->GetName(),
             creatureABInfo->UnmodifiedLevel,
@@ -403,7 +403,7 @@ void AddCreatureToMapCreatureList(Creature* creature, bool addToCreatureList, bo
                     if (thisPlayer->IsGameMaster())
                         continue;
 
-                    if (thisPlayer->IsWithinDist(creature, 500))
+                    if (thisPlayer->IsWithinDist(creature, distance))
                     {
                         LOG_DEBUG("module.AutoBalance", "AutoBalance::AddCreatureToMapCreatureList: Creature {} ({}) | is in range ({} world units) of player {} and is considered active.", creature->GetName(), creatureABInfo->UnmodifiedLevel, distance, thisPlayer->GetName());
                         isPlayerWithinDistance = true;
@@ -495,6 +495,8 @@ void RemoveCreatureFromMapData(Creature* creature)
     //
 
     AutoBalanceMapInfo *mapABInfo = GetMapInfo(creature->GetMap());
+    if (!mapABInfo)
+        return;
 
     //
     // If the creature is in the all creature list, remove it
@@ -535,6 +537,22 @@ void RemoveCreatureFromMapData(Creature* creature)
                             creature->GetMap()->GetMapName(),
                             creature->GetMap()->GetId(),
                             creature->GetMap()->GetInstanceId() ? "-" + std::to_string(creature->GetMap()->GetInstanceId()) : "");
+                    }
+
+                    if (mapABInfo->activeCreatureCount > 0)
+                    {
+                        float totalLevel = 0;
+                        for (Creature* c : mapABInfo->allMapCreatures)
+                        {
+                            AutoBalanceCreatureInfo* cInfo = c->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
+                            if (cInfo->isActive)
+                                totalLevel += c->GetLevel();
+                        }
+                        mapABInfo->avgCreatureLevel = totalLevel / mapABInfo->activeCreatureCount;
+                    }
+                    else
+                    {
+                        mapABInfo->avgCreatureLevel = 0;
                     }
                 }
 
@@ -582,7 +600,7 @@ float getBaseExpansionValueForLevel(const float baseValues[3], uint8 targetLevel
     // transition from vanilla to BC
     else if (targetLevel < 63)
     {
-        float vanillaMultiplier = (63 - targetLevel) / 3.0;
+        float vanillaMultiplier = (float)(63 - (int)targetLevel) / 3.0f;
         float bcMultiplier      = 1.0f - vanillaMultiplier;
 
         returnValue = (vanillaValue * vanillaMultiplier) + (bcValue * bcMultiplier);
@@ -597,7 +615,7 @@ float getBaseExpansionValueForLevel(const float baseValues[3], uint8 targetLevel
     // transition from BC to WotLK
     else if (targetLevel < 73)
     {
-        float bcMultiplier    = (73 - targetLevel) / 3.0f;
+        float bcMultiplier    = (float)(73 - (int)targetLevel) / 3.0f;
         float wotlkMultiplier = 1.0f - bcMultiplier;
 
         returnValue = (bcValue * bcMultiplier) + (wotlkValue * wotlkMultiplier);
@@ -627,6 +645,8 @@ float getDefaultMultiplier(Map* map, AutoBalanceInflectionPointSettings inflecti
     // Get the adjustedPlayerCount for this instance
     //
     AutoBalanceMapInfo *mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return 1.0f;
     float adjustedPlayerCount     = mapABInfo->adjustedPlayerCount;
 
     //
@@ -685,6 +705,8 @@ World_Multipliers getWorldMultiplier(Map* map, BaseValueType baseValueType)
     // Grab map data
     //
     AutoBalanceMapInfo *mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return worldMultipliers;
 
     //
     // If the map isn't enabled, return defaults
@@ -1132,6 +1154,12 @@ void getStatModifiersDebug(Map *map, Creature *creature, std::string message)
 
 AutoBalanceStatModifiers getStatModifiers (Map* map, Creature* creature)
 {
+    //
+    // null check
+    //
+    if (!map)
+        return AutoBalanceStatModifiers();
+
     //
     // get the instance's InstanceMap
     //
@@ -1604,7 +1632,7 @@ bool hasStatModifierOverride(uint32 dungeonId)
 
 bool isDungeonInDisabledDungeonIds(uint32 dungeonId)
 {
-    return (std::find(disabledDungeonIds.begin(), disabledDungeonIds.end(), dungeonId) != disabledDungeonIds.end());
+    return (disabledDungeonIds.find(dungeonId) != disabledDungeonIds.end());
 }
 
 bool isBossOrBossSummon(Creature* creature, bool log)
@@ -1724,6 +1752,8 @@ bool isCreatureRelevant(Creature* creature)
     // get the creature's map's info
     Map*               creatureMap = creature->GetMap();
     AutoBalanceMapInfo *mapABInfo  = GetMapInfo(creatureMap);
+    if (!mapABInfo)
+        return false;
     InstanceMap*       instanceMap = creatureMap->ToInstanceMap();
 
     // if this creature is in the dungeon's base map, make no changes
@@ -1889,17 +1919,17 @@ void LoadForcedCreatureIdsFromString(std::string creatureIds, int forcedPlayerCo
 
 // Used for reading the string from the configuration file for selectively disabling dungeons
 //
-std::list<uint32> LoadDisabledDungeons(std::string dungeonIdString)
+std::unordered_set<uint32> LoadDisabledDungeons(std::string dungeonIdString)
 {
-    std::string       delimitedValue;
-    std::stringstream dungeonIdStream;
-    std::list<uint32> dungeonIdList;
+    std::string              delimitedValue;
+    std::stringstream        dungeonIdStream;
+    std::unordered_set<uint32> dungeonIdSet;
 
     dungeonIdStream.str(dungeonIdString);
 
     // Process each dungeon ID in the string, delimited by the comma - ","
     //
-    while (std::getline(dungeonIdStream, delimitedValue, ',')) 
+    while (std::getline(dungeonIdStream, delimitedValue, ','))
     {
         std::string       valueOne;
         std::stringstream dungeonPairStream(delimitedValue);
@@ -1907,10 +1937,10 @@ std::list<uint32> LoadDisabledDungeons(std::string dungeonIdString)
         dungeonPairStream >> valueOne;
         auto dungeonMapId = atoi(valueOne.c_str());
 
-        dungeonIdList.push_back(dungeonMapId);
+        dungeonIdSet.insert(dungeonMapId);
     }
 
-    return dungeonIdList;
+    return dungeonIdSet;
 }
 
 std::map<uint32, uint32> LoadDistanceCheckOverrides(std::string dungeonIdString)
@@ -2038,6 +2068,8 @@ void LoadMapSettings(Map* map)
     //
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     //
     // Create an InstanceMap object
@@ -2396,6 +2428,8 @@ void UpdateMapPlayerStats(Map* map)
     //
 
     AutoBalanceMapInfo* mapABInfo   = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
     InstanceMap*        instanceMap = map->ToInstanceMap();
 
     //
@@ -2589,6 +2623,8 @@ void AddPlayerToMap(Map* map, Player* player)
     //
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
 
     if (!player)
@@ -2643,6 +2679,8 @@ bool RemovePlayerFromMap(Map* map, Player* player)
     //
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return false;
 
     //
     // If this player isn't in the map's player list, skip
@@ -2684,6 +2722,8 @@ bool UpdateMapDataIfNeeded(Map* map, bool force)
     //
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return false;
 
     //
     // If map needs update
@@ -3003,6 +3043,12 @@ bool UpdateMapDataIfNeeded(Map* map, bool force)
 
 AutoBalanceMapInfo* GetMapInfo(Map* map)
 {
+    if (!map)
+    {
+        LOG_ERROR("module.AutoBalance", "AutoBalance::GetMapInfo: Map pointer is null. This should not happen.");
+        return nullptr;
+    }
+
     AutoBalanceMapInfo* mapABInfo = map->CustomData.GetDefault<AutoBalanceMapInfo>("AutoBalanceMapInfo");
     if (mapABInfo->initialized)
         return mapABInfo;

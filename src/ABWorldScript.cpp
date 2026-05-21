@@ -418,7 +418,7 @@ void AutoBalance_WorldScript::SetInitialWorldSettings()
     // Modifier Min/Max
     //
 
-    MinHPModifier         = sConfigMgr->GetOption<float>("AutoBalance.MinHPModifier", 0.1f);
+    MinHPModifier         = sConfigMgr->GetOption<float>("AutoBalance.MinHPModifier", 0.01f);
     MinManaModifier       = sConfigMgr->GetOption<float>("AutoBalance.MinManaModifier", 0.01f);
     MinDamageModifier     = sConfigMgr->GetOption<float>("AutoBalance.MinDamageModifier", 0.01f);
     MinCCDurationModifier = sConfigMgr->GetOption<float>("AutoBalance.MinCCDurationModifier", 0.25f);

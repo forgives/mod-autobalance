@@ -14,6 +14,7 @@
 
 #include <list>
 #include <map>
+#include <unordered_set>
 
 extern std::map<uint32, AutoBalanceInflectionPointSettings>          dungeonOverrides;
 extern std::map<uint32, AutoBalanceInflectionPointSettings>          bossOverrides;
@@ -24,7 +25,7 @@ extern std::map<uint8 , AutoBalanceLevelScalingDynamicLevelSettings> levelScalin
 extern std::map<uint32, uint32>                                      levelScalingDistanceCheckOverrides;
 
 extern std::map <int, int>                                           forcedCreatureIds;
-extern std::list<uint32>                                             disabledDungeonIds;
+extern std::unordered_set<uint32>                                    disabledDungeonIds;
 
 extern uint32                                                        minPlayersNormal;
 extern uint32                                                        minPlayersHeroic;
@@ -33,9 +34,9 @@ extern uint32                                                        minPlayersR
 extern std::map<uint32, uint8>                                       minPlayersPerDungeonIdMap;
 extern std::map<uint32, uint8>                                       minPlayersPerHeroicDungeonIdMap;
 
-extern std::list<uint32>                                             spellIdsThatSpendPlayerHealth;
-extern std::list<uint32>                                             spellIdsToNeverModify;
-extern std::list<uint32>                                             creatureIDsThatAreNotClones;
+extern std::unordered_set<uint32>                                    spellIdsThatSpendPlayerHealth;
+extern std::unordered_set<uint32>                                    spellIdsToNeverModify;
+extern std::unordered_set<uint32>                                    creatureIDsThatAreNotClones;
 
 extern int8                                                          PlayerCountDifficultyOffset;
 

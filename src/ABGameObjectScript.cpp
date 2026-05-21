@@ -117,16 +117,11 @@ int32 AutoBalance_GameObjectScript::_Modify_GameObject_Damage_Healing(GameObject
         (
             spellInfo &&
             spellInfo->Id &&
-            std::find
-            (
-                spellIdsToNeverModify.begin(),
-                spellIdsToNeverModify.end(),
-                spellInfo->Id
-            ) != spellIdsToNeverModify.end()
+            spellIdsToNeverModify.find(spellInfo->Id) != spellIdsToNeverModify.end()
             )
     {
         if (_debug_damage_and_healing)
-            LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::_Modify_Damage_Healing: Spell {}({}) is in the never modify list, returning original value of ({}).",
+            LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_GameObjectScript::_Modify_GameObject_Damage_Healing: Spell {}({}) is in the never modify list, returning original value of ({}).",
                 spellInfo->SpellName[0],
                 spellInfo->Id,
                 amount
@@ -137,6 +132,8 @@ int32 AutoBalance_GameObjectScript::_Modify_GameObject_Damage_Healing(GameObject
 
     // get the map's info
     AutoBalanceMapInfo* targetMapABInfo = GetMapInfo(target->GetMap());
+    if (!targetMapABInfo)
+        return amount;
 
     // if the target's map is not enabled, return the original damage
     if (!targetMapABInfo->enabled)

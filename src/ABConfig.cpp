@@ -6,7 +6,7 @@
 #include "ABUtils.h"
 
 std::map <int, int> forcedCreatureIds;
-std::list<uint32> disabledDungeonIds;
+std::unordered_set<uint32> disabledDungeonIds;
 
 uint32 minPlayersNormal;
 uint32 minPlayersHeroic;
@@ -26,7 +26,7 @@ std::map<uint32, uint32> levelScalingDistanceCheckOverrides;
 // spell IDs that spend player health
 // player abilities don't actually appear to be caught by `ModifySpellDamageTaken`,
 // but I'm leaving them here in case they ever DO get caught by it
-std::list<uint32> spellIdsThatSpendPlayerHealth =
+std::unordered_set<uint32> spellIdsThatSpendPlayerHealth =
 {
     45529,      // Blood Tap
     2687,       // Bloodrage
@@ -55,14 +55,14 @@ std::list<uint32> spellIdsThatSpendPlayerHealth =
 
 // spell IDs that should never be modified
 // handles cases where a spell is reflecting damage or otherwise converting player damage to something else
-std::list<uint32> spellIdsToNeverModify =
+std::unordered_set<uint32> spellIdsToNeverModify =
 {
     1177        // Twin Empathy (AQ40 Twin Emperors, only in `spell_dbc` database table)
 };
 
 // creature IDs that should never be considered clones
 // handles cases where a creature is spawned by another creature, but is not a clone (doesn't retain health/mana values)
-std::list<uint32> creatureIDsThatAreNotClones =
+std::unordered_set<uint32> creatureIDsThatAreNotClones =
 {
     16152       // Attumen the Huntsman (Karazhan) combined form
 };

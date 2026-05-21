@@ -28,6 +28,8 @@ void AutoBalance_AllMapScript::OnPlayerEnterAll(Map* map, Player* player)
 
     // get the map's info
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     // store the previous difficulty for comparison later
     int prevAdjustedPlayerCount = mapABInfo->adjustedPlayerCount;
@@ -134,6 +136,8 @@ void AutoBalance_AllMapScript::OnPlayerLeaveAll(Map* map, Player* player)
 
     // get the map's info
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     // store the previous difficulty for comparison later
     int prevAdjustedPlayerCount = mapABInfo->adjustedPlayerCount;
@@ -184,7 +188,7 @@ void AutoBalance_AllMapScript::OnPlayerLeaveAll(Map* map, Player* player)
     {
         {
             mapABInfo->playerCount = mapABInfo->allMapPlayers.size();
-            LOG_DEBUG("module.AutoBalance", "AutoBalance_AllMapScript::OnPlayerLeaveAll: Player {} left the instance.",
+            LOG_DEBUG("module.AutoBalance", "AutoBalance_AllMapScript::OnPlayerLeaveAll: Player {} left the instance. Players: {} Adjusted: {}",
                 player->GetName(),
                 mapABInfo->playerCount,
                 mapABInfo->adjustedPlayerCount

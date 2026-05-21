@@ -12,14 +12,11 @@ void AutoBalance_UnitScript::ModifyPeriodicDamageAurasTick(Unit* target, Unit* s
     int32 adjustedAmount = !spellInfo->IsPositive() ? amount * -1 : amount;
 
     // only debug if the source or target is a player
-    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER));
-    _debug_damage_and_healing = (source && source->GetMap()->GetInstanceId());
+    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER)) && (source && source->GetMap()->GetInstanceId());
 
     if (_debug_damage_and_healing)
         _Debug_Output("ModifyPeriodicDamageAurasTick", target, source, adjustedAmount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_BEFORE, spellInfo->SpellName[0], spellInfo->Id);
 
-    // set amount to the absolute value of the function call
-    // the provided amount doesn't indicate whether it's a positive or negative value
     adjustedAmount = _Modify_Damage_Healing(target, source, adjustedAmount, spellInfo);
     amount = abs(adjustedAmount);
 
@@ -29,19 +26,13 @@ void AutoBalance_UnitScript::ModifyPeriodicDamageAurasTick(Unit* target, Unit* s
 
 void AutoBalance_UnitScript::ModifySpellDamageTaken(Unit* target, Unit* source, int32& amount, SpellInfo const* spellInfo)
 {
-    // if the spell is negative (damage), we need to flip the sign to negative
-    // if the spell is positive (healing or other) we keep it the same (positive)
     int32 adjustedAmount = !spellInfo->IsPositive() ? amount * -1 : amount;
 
-    // only debug if the source or target is a player
-    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER));
-    _debug_damage_and_healing = (source && source->GetMap()->GetInstanceId());
+    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER)) && (source && source->GetMap()->GetInstanceId());
 
     if (_debug_damage_and_healing)
         _Debug_Output("ModifySpellDamageTaken", target, source, adjustedAmount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_BEFORE, spellInfo->SpellName[0], spellInfo->Id);
 
-    // set amount to the absolute value of the function call
-    // the provided amount doesn't indicate whether it's a positive or negative value
     adjustedAmount = _Modify_Damage_Healing(target, source, adjustedAmount, spellInfo);
     amount = abs(adjustedAmount);
 
@@ -51,17 +42,13 @@ void AutoBalance_UnitScript::ModifySpellDamageTaken(Unit* target, Unit* source, 
 
 void AutoBalance_UnitScript::ModifyMeleeDamage(Unit* target, Unit* source, uint32& amount)
 {
-    // melee damage is always negative, so we need to flip the sign to negative
     int32 adjustedAmount = amount * -1;
 
-    // only debug if the source or target is a player
-    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER));
-    _debug_damage_and_healing = (source && source->GetMap()->GetInstanceId());
+    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER)) && (source && source->GetMap()->GetInstanceId());
 
     if (_debug_damage_and_healing)
         _Debug_Output("ModifyMeleeDamage", target, source, adjustedAmount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_BEFORE, "Melee");
 
-    // set amount to the absolute value of the function call
     adjustedAmount = _Modify_Damage_Healing(target, source, adjustedAmount);
     amount = abs(adjustedAmount);
 
@@ -71,11 +58,7 @@ void AutoBalance_UnitScript::ModifyMeleeDamage(Unit* target, Unit* source, uint3
 
 void AutoBalance_UnitScript::ModifyHealReceived(Unit* target, Unit* source, uint32& amount, SpellInfo const* spellInfo)
 {
-    // healing is always positive, no need for any sign flip
-
-    // only debug if the source or target is a player
-    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER));
-    _debug_damage_and_healing = (source && source->GetMap()->GetInstanceId());
+    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER)) && (source && source->GetMap()->GetInstanceId());
 
     if (_debug_damage_and_healing)
         _Debug_Output("ModifyHealReceived", target, source, amount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_BEFORE, spellInfo->SpellName[0], spellInfo->Id);
@@ -89,8 +72,7 @@ void AutoBalance_UnitScript::ModifyHealReceived(Unit* target, Unit* source, uint
 void AutoBalance_UnitScript::OnAuraApply(Unit* unit, Aura* aura)
 {
     // only debug if the source or target is a player
-    bool _debug_damage_and_healing = (unit && unit->GetTypeId() == TYPEID_PLAYER);
-    _debug_damage_and_healing = (unit && unit->GetMap()->GetInstanceId());
+    bool _debug_damage_and_healing = (unit && unit->GetTypeId() == TYPEID_PLAYER) && (unit && unit->GetMap()->GetInstanceId());
 
     // Only if this aura has a duration
     if (aura && (aura->GetDuration() > 0 || aura->GetMaxDuration() > 0))
@@ -235,12 +217,7 @@ int32 AutoBalance_UnitScript::_Modify_Damage_Healing(Unit* target, Unit* source,
         (
             spellInfo &&
             spellInfo->Id &&
-            std::find
-            (
-                spellIdsToNeverModify.begin(),
-                spellIdsToNeverModify.end(),
-                spellInfo->Id
-            ) != spellIdsToNeverModify.end()
+            spellIdsToNeverModify.find(spellInfo->Id) != spellIdsToNeverModify.end()
             )
     {
         if (_debug_damage_and_healing)
@@ -256,6 +233,8 @@ int32 AutoBalance_UnitScript::_Modify_Damage_Healing(Unit* target, Unit* source,
     // get the maps' info
     AutoBalanceMapInfo* sourceMapABInfo = GetMapInfo(source->GetMap());
     AutoBalanceMapInfo* targetMapABInfo = GetMapInfo(target->GetMap());
+    if (!sourceMapABInfo || !targetMapABInfo)
+        return amount;
 
     // if either the target or the source's maps are not enabled, return the original damage
     if (!sourceMapABInfo->enabled || !targetMapABInfo->enabled)
@@ -286,12 +265,7 @@ int32 AutoBalance_UnitScript::_Modify_Damage_Healing(Unit* target, Unit* source,
             (
                 spellInfo &&
                 spellInfo->Id &&
-                std::find
-                (
-                    spellIdsThatSpendPlayerHealth.begin(),
-                    spellIdsThatSpendPlayerHealth.end(),
-                    spellInfo->Id
-                ) != spellIdsThatSpendPlayerHealth.end()
+                spellIdsThatSpendPlayerHealth.find(spellInfo->Id) != spellIdsThatSpendPlayerHealth.end()
                 )
         {
             if (_debug_damage_and_healing)
@@ -545,7 +519,8 @@ bool AutoBalance_UnitScript::_isAuraWithEffectType(SpellInfo const* spellInfo, A
         if (effect.ApplyAuraName == auraType)
         {
             // if the effect is an aura of the target type, return true
-            LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::_isAuraWithEffectType: SpellInfo has an aura of the target type, returning true.");
+            if (log)
+                LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::_isAuraWithEffectType: SpellInfo has an aura of the target type, returning true.");
             return true;
         }
     }

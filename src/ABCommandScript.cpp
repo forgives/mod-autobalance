@@ -43,6 +43,8 @@ bool AutoBalance_CommandScript::HandleABMapStatsCommand(ChatHandler* handler, co
     auto locale = handler->GetSession()->GetSessionDbLocaleIndex();
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(player->GetMap());
+    if (!mapABInfo)
+        return false;
 
     if (player->GetMap()->IsDungeon())
     {

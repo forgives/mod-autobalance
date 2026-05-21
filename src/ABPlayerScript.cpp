@@ -19,9 +19,10 @@ void AutoBalance_PlayerScript::OnPlayerLevelChanged(Player* player, uint8 oldlev
 {
     LOG_DEBUG("module.AutoBalance", "AutoBalance:: ------------------------------------------------");
 
-    LOG_DEBUG("module.AutoBalance", "AutoBalance_PlayerScript::OnLevelChanged: {} has leveled ({}->{})", player->GetName(), oldlevel, player->GetLevel());
     if (!player || player->IsGameMaster())
         return;
+
+    LOG_DEBUG("module.AutoBalance", "AutoBalance_PlayerScript::OnLevelChanged: {} has leveled ({}->{})", player->GetName(), oldlevel, player->GetLevel());
 
     Map* map = player->GetMap();
 
@@ -33,6 +34,8 @@ void AutoBalance_PlayerScript::OnPlayerLevelChanged(Player* player, uint8 oldlev
 
     // schedule all creatures for an update
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
     mapABInfo->mapConfigTime = GetCurrentConfigTime();
 }
 
@@ -45,11 +48,11 @@ void AutoBalance_PlayerScript::OnPlayerGiveXP(Player* player, uint32& amount, Un
         return;
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
-    if (victim && RewardScalingXP && mapABInfo->enabled)
+    if (RewardScalingXP && mapABInfo->enabled)
     {
-        Map* map = player->GetMap();
-
         AutoBalanceCreatureInfo* creatureABInfo = victim->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
 
         if (map->IsDungeon())
@@ -82,6 +85,8 @@ void AutoBalance_PlayerScript::OnPlayerBeforeLootMoney(Player* player, Loot* loo
         return;
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
     ObjectGuid sourceGuid = loot->sourceWorldObjectGUID;
 
     if (mapABInfo->enabled && RewardScalingMoney)
@@ -137,6 +142,8 @@ void AutoBalance_PlayerScript::OnPlayerEnterCombat(Player* player, Unit* /*enemy
     LOG_DEBUG("module.AutoBalance_CombatLocking", "AutoBalance_PlayerScript::OnPlayerEnterCombat: {} enters combat.", player->GetName());
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     // if this map isn't enabled, no work to do
     if (!mapABInfo->enabled)
@@ -176,6 +183,8 @@ void AutoBalance_PlayerScript::OnPlayerLeaveCombat(Player* player)
     LOG_DEBUG("module.AutoBalance_CombatLocking", "AutoBalance_PlayerScript::OnPlayerLeaveCombat: {} leaves (or wasn't in) combat.", player->GetName());
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     // if this map isn't enabled, no work to do
     if (!mapABInfo->enabled)
@@ -200,8 +209,6 @@ void AutoBalance_PlayerScript::OnPlayerLeaveCombat(Player* player)
         }
     }
 
-    auto locale = player->GetSession()->GetSessionDbLocaleIndex();
-
     // if no players are in combat, unlock the map
     if (!anyPlayersInCombat && mapABInfo->combatLocked)
     {
@@ -218,10 +225,13 @@ void AutoBalance_PlayerScript::OnPlayerLeaveCombat(Player* player)
         // if the combat lock needed to be used, notify the players of it lifting
         if (mapABInfo->combatLockTripped)
         {
-            for (auto player : mapABInfo->allMapPlayers)
+            for (auto p : mapABInfo->allMapPlayers)
             {
-                if (player && player->GetSession())
-                    ChatHandler(player->GetSession()).PSendSysMessage(ABGetLocaleText(locale, "leaving_instance_combat_change").c_str());
+                if (p && p->GetSession())
+                {
+                    auto targetLocale = p->GetSession()->GetSessionDbLocaleIndex();
+                    ChatHandler(p->GetSession()).PSendSysMessage(ABGetLocaleText(targetLocale, "leaving_instance_combat_change").c_str());
+                }
             }
         }
 

@@ -13,6 +13,8 @@ void AutoBalance_GlobalScript::OnAfterUpdateEncounterState(Map* map, EncounterCr
         return;
 
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+        return;
 
     if (mapABInfo->adjustedPlayerCount < MinPlayerReward)
         return;

@@ -138,8 +138,6 @@ void AutoBalance_AllCreatureScript::OnCreatureSelectLevel(const CreatureTemplate
         // store the creature's max health value for validation in `OnCreatureAddWorld`
         creatureABInfo->initialMaxHealth = creature->GetMaxHealth();
 
-        AutoBalanceCreatureInfo* creatureABInfo = creature->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
-
         if (creature->GetLevel() != creatureABInfo->selectedLevel && isCreatureRelevant(creature))
         {
             LOG_DEBUG("module.AutoBalance", "AutoBalance_AllCreatureScript::OnCreatureSelectLevel: Creature {} ({}) | is set to level ({}).",
@@ -299,6 +297,8 @@ bool AutoBalance_AllCreatureScript::ResetCreatureIfNeeded(Creature* creature)
 
     // get (or create) map and creature info
     AutoBalanceMapInfo* mapABInfo = GetMapInfo(creature->GetMap());
+    if (!mapABInfo)
+        return false;
     AutoBalanceCreatureInfo* creatureABInfo = creature->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
 
     // if creature is dead and mapConfigTime is 0, skip for now
@@ -421,7 +421,12 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
     AutoBalanceCreatureInfo* creatureABInfo = creature->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
     Map* map = creature->GetMap();
     InstanceMap* instanceMap = map->ToInstanceMap();
-    AutoBalanceMapInfo* mapABInfo = GetMapInfo(instanceMap);
+    AutoBalanceMapInfo* mapABInfo = GetMapInfo(map);
+    if (!mapABInfo)
+    {
+        LOG_ERROR("module.AutoBalance", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Failed to get map info for creature {} ({}). Skipping.", creature->GetName(), creature->GetEntry());
+        return;
+    }
 
     // mark the creature as updated using the current settings if needed
     // if this creature is brand new, do not update this so that it will be re-processed next OnCreatureUpdate
@@ -736,7 +741,19 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
         );
 
         // the multiplier that would need to be applied to the creature's original health to get the new level's health (before per-player scaling)
-        float newHealthMultiplier = newHealth / origHealth;
+        float newHealthMultiplier;
+        if (origHealth <= 0.0f)
+        {
+            newHealthMultiplier = 1.0f;
+            LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | origHealth is 0, skipping level scaling for health.",
+                creature->GetName(),
+                creatureABInfo->selectedLevel
+            );
+        }
+        else
+        {
+            newHealthMultiplier = newHealth / origHealth;
+        }
         LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | newHealthMultiplier ({}) = newHealth ({}) / origHealth ({})",
             creature->GetName(),
             creatureABInfo->selectedLevel,
@@ -873,7 +890,19 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
             );
 
             // the multiplier that would need to be applied to the creature's original mana to get the new level's mana (before per-player scaling)
-            float newManaMultiplier = (float)newMana / (float)origMana;
+            float newManaMultiplier;
+            if (origMana == 0)
+            {
+                newManaMultiplier = 1.0f;
+                LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | origMana is 0, skipping level scaling for mana.",
+                    creature->GetName(),
+                    creatureABInfo->selectedLevel
+                );
+            }
+            else
+            {
+                newManaMultiplier = (float)newMana / (float)origMana;
+            }
             LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | newManaMultiplier ({}) = newMana ({}) / origMana ({})",
                 creature->GetName(),
                 creatureABInfo->selectedLevel,
@@ -977,7 +1006,19 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
         );
 
         // the multiplier that would need to be applied to the creature's original armor to get the new level's armor (before per-player scaling)
-        float newArmorMultiplier = (float)newArmor / (float)origArmor;
+        float newArmorMultiplier;
+        if (origArmor == 0)
+        {
+            newArmorMultiplier = 1.0f;
+            LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | origArmor is 0, skipping level scaling for armor.",
+                creature->GetName(),
+                creatureABInfo->selectedLevel
+            );
+        }
+        else
+        {
+            newArmorMultiplier = (float)newArmor / (float)origArmor;
+        }
         LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | newArmorMultiplier ({}) = newArmor ({}) / origArmor ({})",
             creature->GetName(),
             creatureABInfo->selectedLevel,
@@ -1101,7 +1142,19 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
         );
 
         // the multiplier that would need to be applied to the creature's original damage to get the new level's damage (before per-player scaling)
-        float newDamageMultiplier = newBaseDamage / origBaseDamage;
+        float newDamageMultiplier;
+        if (origBaseDamage <= 0.0f)
+        {
+            newDamageMultiplier = 1.0f;
+            LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | origBaseDamage is 0, skipping level scaling for damage.",
+                creature->GetName(),
+                creatureABInfo->selectedLevel
+            );
+        }
+        else
+        {
+            newDamageMultiplier = newBaseDamage / origBaseDamage;
+        }
         LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | newDamageMultiplier ({}) = newBaseDamage ({}) / origBaseDamage ({})",
             creature->GetName(),
             creatureABInfo->selectedLevel,
@@ -1313,12 +1366,20 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
         // If already reached damage threshold for loot, drop to zero again
         creature->LowerPlayerDamageReq(playerDamageRequired, true);
     }
-    else
+    else if (prevCreateHealth > 0)
     {
         // Scale the damage requirements similar to creature HP scaling
         uint32 scaledPlayerDmgReq = float(prevPlayerDamageRequired) * float(newFinalHealth) / float(prevCreateHealth);
         // Do some math
         creature->LowerPlayerDamageReq(playerDamageRequired - scaledPlayerDmgReq, true);
+    }
+    else
+    {
+        LOG_DEBUG("module.AutoBalance_StatGeneration", "AutoBalance_AllCreatureScript::ModifyCreatureAttributes: Creature {} ({}) | prevCreateHealth is 0, resetting PlayerDamageReq to 0.",
+            creature->GetName(),
+            creatureABInfo->selectedLevel
+        );
+        creature->LowerPlayerDamageReq(playerDamageRequired, true);
     }
 
     //
@@ -1331,7 +1392,7 @@ void AutoBalance_AllCreatureScript::ModifyCreatureAttributes(Creature* creature)
     );
 
     // calculate the average multiplier after level scaling is applied
-    float avgHealthDamageMultipliers;
+    float avgHealthDamageMultipliers = 1.0f;
 
     // only if one of the scaling options is enabled
     if (RewardScalingXP || RewardScalingMoney)
@@ -1494,14 +1555,7 @@ bool AutoBalance_AllCreatureScript::_isSummonCloneOfSummoner(Creature* summon)
         return false;
 
     // if this creature's ID is in the list of creatures that are not clones of their summoner (creatureIDsThatAreNotClones), return false
-    if (
-        std::find
-        (
-            creatureIDsThatAreNotClones.begin(),
-            creatureIDsThatAreNotClones.end(),
-            summon->GetEntry()
-        ) != creatureIDsThatAreNotClones.end()
-        )
+    if (creatureIDsThatAreNotClones.find(summon->GetEntry()) != creatureIDsThatAreNotClones.end())
     {
         LOG_DEBUG("module.AutoBalance", "AutoBalance_AllCreatureScript::_isSummonCloneOfSummoner: Creature {} ({}) | creatureIDsThatAreNotClones contains this creature's ID ({}) | false",
             summon->GetName(),
