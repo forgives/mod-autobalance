@@ -943,4 +943,207 @@ ABScriptMgr.cpp        ← 依赖 ABModuleScript.h
 
 ---
 
+---
+
+## 15. 核心工作流程详解
+
+> 本节来自 `project_analysis.md` 的深度代码流分析，补充第7节的算法描述。
+
+### 15.1 adjustedPlayerCount 计算逻辑 (ABUtils.cpp)
+
+```
+1. playerCount = max(allMapPlayers.size(), 1)  // 最小为1
+
+2. 如果 combatLocked:
+   - 如果新玩家数 > 旧玩家数 且 > combatLockMinPlayers:
+     adjustedPlayerCount = playerCount
+     combatLockMinPlayers = playerCount  // 更新锁
+   - 否则:
+     adjustedPlayerCount = combatLockMinPlayers ? combatLockMinPlayers : playerCount
+
+3. 如果非 combatLocked:
+   adjustedPlayerCount = playerCount
+
+4. adjustedPlayerCount = max(adjustedPlayerCount, minPlayers)
+
+5. adjustedPlayerCount += PlayerCountDifficultyOffset
+```
+
+### 15.2 地图数据更新逻辑 (ABUtils.cpp)
+
+`UpdateMapDataIfNeeded(Map* map, bool force)` 触发条件: `force || globalConfigTime < globalConfigTime || mapConfigTime < globalConfigTime`
+
+步骤:
+1. 如果全局配置过期，重新扫描地图中的所有玩家
+2. 调用 `ShouldMapBeEnabled()` 更新 enabled 状态
+3. 调用 `LoadMapSettings()` 加载地图设置
+4. 调用 `UpdateMapPlayerStats()` 更新玩家统计
+5. 计算 mapLevel:
+   - LevelScaling 禁用或在 skip 范围内: `mapLevel = round(avgCreatureLevel)`, `isLevelScalingEnabled = false`
+   - avgCreatureLevel <= highestPlayerLevel: `mapLevel = round(avgCreatureLevel)`, `isLevelScalingEnabled = true`
+   - avgCreatureLevel > highestPlayerLevel: `mapLevel = highestPlayerLevel`, `isLevelScalingEnabled = true`
+6. 如果 mapLevel 变化或配置过期，更新 worldMultipliers
+7. 更新时间戳
+
+### 15.3 战斗锁定完整流程
+
+**进入战斗** (`OnPlayerEnterCombat`, ABPlayerScript.cpp):
+- 如果地图未锁定: `combatLocked = true`, `combatLockMinPlayers = playerCount`
+- 含义: 锁定当前难度，不允许降低
+
+**离开战斗** (`OnPlayerLeaveCombat`, ABPlayerScript.cpp):
+- 检查是否还有其他玩家在战斗中
+- 如果无人战斗且地图已锁定:
+  - `combatLocked = false`, `combatLockMinPlayers = 0`
+  - 如果 `combatLockTripped`（有人在战斗中离开过），通知玩家"难度不再锁定"
+  - 如果玩家数在战斗期间发生了变化，设置 `mapConfigTime = 1` 触发重新计算
+
+**在 `RemovePlayerFromMap` 中** (ABUtils.cpp):
+- 如果地图已锁定且玩家离开: `combatLockTripped = true`
+
+**在 `UpdateMapPlayerStats` 中** (ABUtils.cpp):
+- 战斗锁定期间: adjustedPlayerCount 不低于 combatLockMinPlayers
+- 如果新玩家加入且超过锁: 更新锁（允许变难，不允许变简单）
+
+### 15.4 伤害/治疗/CC 完整决策矩阵
+
+#### _Modify_Damage_Healing() 排除规则 (按优先级)
+
+1. `!EnableGlobal` → 返回原值
+2. `!source` → 返回原值（修复后不再用 target 替代）
+3. 不在副本中 → 返回原值
+4. source 不在世界中 → 返回原值
+5. `spellIdsToNeverModify` 中的法术 → 返回原值
+6. 地图未启用 → 返回原值
+7. **玩家自疗** (source=player, source=target, amount>=0) → 返回原值
+8. **玩家自伤+消耗生命法术** (source=player, source=target, amount<0, spell 在 `spellIdsThatSpendPlayerHealth` 中) → 返回原值
+9. **玩家攻击友方** → 继续（允许修改）
+10. **其他玩家来源** → 返回原值
+11. **生物自伤+SPELL_AURA_SHARE_DAMAGE_PCT** → 返回原值
+12. **玩家控制的宠物/召唤物** → 返回原值
+
+#### 倍率选择逻辑
+
+| 场景 | 使用的倍率 |
+|------|-----------|
+| 玩家自伤(非%生命) | `scaledWorldDamageHealingMultiplier` |
+| 玩家自伤(%生命法术) | `worldDamageHealingMultiplier` (忽略等级缩放) |
+| 非玩家治疗玩家 | `scaledWorldDamageHealingMultiplier` |
+| 非生物伤害玩家(非%生命) | `scaledWorldDamageHealingMultiplier` |
+| 非生物伤害玩家(%生命) | `worldDamageHealingMultiplier` |
+| 生物伤害玩家(%生命) | `creatureABInfo->DamageMultiplier` (忽略等级缩放) |
+| 生物伤害玩家(非%生命) | `creatureABInfo->ScaledDamageMultiplier` |
+
+**关键设计**: `%最大生命值伤害`法术使用未等级缩放的倍率，因为等级缩放已经通过改变生命值间接影响了效果。
+
+#### _Modifier_CCDuration() 条件链
+
+1. `!EnableGlobal` → 原始持续时间
+2. `!target || !caster` → 原始
+3. `aura->GetDuration() != aura->GetMaxDuration()` → 原始（不是新施加的）
+4. `!target->IsPlayer() || caster->IsPlayer()` → 原始（只缩放对玩家的 CC）
+5. 不在副本中 → 原始
+6. `ccDurationMultiplier == 1` → 原始
+7. 玩家控制的宠物/召唤物施放 → 原始
+8. **仅对以下 CC 类型缩放**: CHARM, CONFUSE, DISARM, FEAR, PACIFY, POSSESS, SILENCE, STUN, SPEED_SLOW_ALL
+
+### 15.5 奖励缩放完整逻辑
+
+#### XP 奖励缩放 (`OnPlayerGiveXP`, ABPlayerScript.cpp)
+
+- **Dynamic 模式**: `amount = amount * creatureABInfo->XPModifier`
+- **Fixed 模式**: `amount = amount * creatureABInfo->XPModifier * (currentPlayerCount / maxPlayerCount)`
+
+#### 金钱奖励缩放 (`OnPlayerBeforeLootMoney`, ABPlayerScript.cpp)
+
+- **生物来源**:
+  - Dynamic: `loot->gold *= creatureABInfo->MoneyModifier`
+  - Fixed: `loot->gold *= creatureABInfo->MoneyModifier * (currentPlayerCount / maxPlayerCount)`
+- **非生物来源** (如宝箱):
+  - Fixed 模式: `loot->gold *= (currentPlayerCount / maxPlayerCount)`
+
+#### 副本完成奖励 (`OnAfterUpdateEncounterState`, ABGlobalScript.cpp)
+
+**条件:**
+1. `rewardEnabled && updated`
+2. `adjustedPlayerCount >= MinPlayerReward`
+3. `LevelScaling && mapLevel > 70 && lfgMinLevel > 70` (仅 WotLK 副本)
+4. `type == ENCOUNTER_CREDIT_KILL_CREATURE && map->IsDungeon()`
+5. 玩家列表非空
+
+**奖励**: 团队副本 `rewardRaid` 物品 (默认 49426, 勇气纹章); 5人副本 `rewardDungeon` 物品 (默认 47241, 英雄纹章); 数量 `1 + difficulty`; 仅给满级玩家。
+
+### 15.6 地图玩家追踪逻辑
+
+#### OnPlayerEnterAll() (ABAllMapScript.cpp)
+
+1. 添加玩家到地图列表 (`AddPlayerToMap`)
+2. 重置地图等级统计 (highestCreatureLevel=0, lowestCreatureLevel=0, activeCreatureCount=0)
+3. 如果 adjustedPlayerCount 变化: 强制更新地图数据
+4. 重新评估所有生物的活跃状态
+5. 通知玩家
+
+#### OnPlayerLeaveAll() (ABAllMapScript.cpp)
+
+1. 移除玩家 (`RemovePlayerFromMap`)
+2. 重置地图等级统计
+3. 重新评估所有生物
+4. 更新地图数据
+5. 更新 playerCount
+6. 通知剩余玩家（区分战斗锁定/非锁定状态）
+
+---
+
+## 16. 已知缺陷与修复状态
+
+> 综合自 `project_analysis.md` 第11.4节和 `mod-autobalance-defects.md` / `logic-bugs-review-round2.md`。
+
+### 已修复的缺陷
+
+| 编号 | 缺陷 | 修复来源 |
+|------|------|----------|
+| 死代码 | `ShouldMapBeEnabled` 中 return 后又 return | 代码已清理 |
+| 变量遮蔽 | `OnCreatureSelectLevel` 中 `creatureABInfo` 重复声明 | R2-01 已修复 |
+| 无效自赋值 | `UnmodifiedLevel = UnmodifiedLevel` | BUG-014 已修复 |
+| 距离检查硬编码 | `IsWithinDist(creature, 500)` 不使用配置值 | BUG-005 已修复 |
+| 日志拼写错误 | "Lcaling is enabled" | 代码已修正 |
+| `atoi` 不安全 | `HandleABSetOffsetCommand` 和 `LoadForcedCreatureIdsFromString` 使用 `atoi` | R2-16/BUG-016 已改用 `strtol` |
+| `PlayerCountDifficultyOffset` 类型不一致 | `int8` vs `uint32` | R2-18 已统一为 `int32` |
+| debug 标志被覆盖 | `_debug_damage_and_healing` 两行赋值 | R2-07 已合并 |
+| 多处除零风险 | `origHealth/origMana/origArmor/origBaseDamage/prevCreateHealth/maxNumberOfPlayers/originalBaseValue/scaledMaxHealth` | P0 + R2 全部已修复 |
+| 空指针崩溃 | `GetMap()`/`GetMapInfo()` 缺少 null 检查 | P0 BUG-004 + R2-08/09 已修复 |
+| `avgCreatureLevel` 使用 `GetLevel()` | `RemoveCreatureFromMapData` 中应用已缩放等级 | R2-10 已修复 |
+| 召唤者空指针 | `ToCreature()` 可能返回 null | R2-11 已修复 |
+| `avgHealthDamageMultipliers` 未初始化 | 可能 UB | BUG-003 已初始化为 1.0f |
+| 治疗量 uint32 溢出 | `ModifyHealReceived` 缺少 int32 保护 | R2-12 已修复 |
+| CC 持续时间类型不匹配 | `uint32` vs `int32` 比较 | R2-13 已修复 |
+| 日志格式参数不匹配 | `OnPlayerLeaveAll` 缺少占位符 | BUG-008 已修复 |
+| null 检查在 LOG 之后 | `OnPlayerLevelChanged` 先用 player 再检查 | BUG-011 已修复 |
+| 冗余 `victim &&` 检查 | 已在上方检查过 | BUG-012 已修复 |
+| `map` 变量遮蔽 | `OnPlayerGiveXP` 中重复声明 | BUG-013 已修复 |
+| 整数溢出风险 | `getBaseExpansionValueForLevel` 中 `63 - targetLevel` | BUG-017 已修复 |
+| `getStatModifiers` null 检查 | `map` 参数可能为 null | BUG-018 已修复 |
+| `_isAuraWithEffectType` 日志不一致 | 匹配时无条件输出 | BUG-020 已修复 |
+
+### 暂不修复的缺陷
+
+| 编号 | 缺陷 | 原因 |
+|------|------|------|
+| O(n) 线性搜索 | `RemoveCreatureFromMapData` | 需重构数据结构，当前性能可接受 |
+| 迭代器失效风险 | `OnPlayerLeaveAll` 遍历 `allMapCreatures` | 当前代码安全（`addToCreatureList=false`） |
+| relevance 缓存过时 | `isCreatureRelevant` | 绝大多数场景正确，修复复杂度高 |
+
+### 仍需关注的缺陷
+
+| 缺陷 | 说明 |
+|------|------|
+| `LoadDynamicLevelOverrides` 使用 `uint8` 作为 map key | `ABConfig.h:23` 中 `levelScalingDynamicLevelOverrides` 的 key 是 `uint8`，但 `LoadDynamicLevelOverrides` 中用 `atoi` 解析 dungeonMapId 为 int 再存入 uint8 key。如果 mapId > 255 会截断 |
+| `StatModifierRaid40M_Boss` 声明不完整 | `ABConfig.h:293` 只有 `StatModifierRaid40M_Boss_Damage`，缺少 Global/Health/Mana/Armor/CCDuration。但 ABWorldScript.cpp 中加载了所有 6 个值 |
+| `lowestPlayerLevel` 初始值硬编码 | `ABUtils.cpp:2531` 中 `uint8 lowestPlayerLevel = 80;`，超过 80 级的自定义服务器可能不正确 |
+| i18n 消息截断 | 部分语言（如 ruRU）的字符串被截断 |
+| 硬编码例外列表 | `spellIdsThatSpendPlayerHealth`、`spellIdsToNeverModify`、`creatureIDsThatAreNotClones` 无法通过配置修改 |
+| `ABUtils.cpp` 过大 | 3071行，包含过多不同职责的函数，可考虑拆分 |
+
+---
+
 *报告生成完毕。如有疑问或需要深入分析特定部分，请提出。*

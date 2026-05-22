@@ -67,7 +67,7 @@ std::unordered_set<uint32> creatureIDsThatAreNotClones =
     16152       // Attumen the Huntsman (Karazhan) combined form
 };
 
-int8          PlayerCountDifficultyOffset;
+int32         PlayerCountDifficultyOffset;
 
 bool          LevelScaling;
 int8          LevelScalingSkipHigherLevels;

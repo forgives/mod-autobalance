@@ -19,7 +19,7 @@ bool AutoBalance_CommandScript::HandleABSetOffsetCommand(ChatHandler* handler, c
 
     if (offset)
     {
-        offseti = (uint32)atoi(offset);
+        offseti = atoi(offset);
         std::vector<std::string> args = { std::to_string(offseti) };
         handler->PSendSysMessage(ABGetLocaleText(handler->GetSession()->GetSessionDbLocaleIndex(), "set_offset_command_success").c_str(), offseti);
         PlayerCountDifficultyOffset = offseti;

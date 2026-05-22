@@ -56,11 +56,10 @@ void AddCreatureToMapCreatureList(Creature* creature, bool addToCreatureList, bo
             creature->ToTempSummon()->GetSummoner() &&
             creature->ToTempSummon()->GetSummoner()->ToCreature())
         {
-            creatureABInfo->summoner      = creature->ToTempSummon()->GetSummoner()->ToCreature();
-            creatureABInfo->summonerName  = creatureABInfo->summoner->GetName();
-            creatureABInfo->summonerLevel = creatureABInfo->summoner->GetLevel();
-
-            Creature* summoner = creatureABInfo->summoner;
+            Creature* summoner = creature->ToTempSummon()->GetSummoner()->ToCreature();
+            creatureABInfo->summoner      = summoner;
+            creatureABInfo->summonerName  = summoner->GetName();
+            creatureABInfo->summonerLevel = summoner->GetLevel();
 
             if (!summoner)
             {
@@ -546,7 +545,7 @@ void RemoveCreatureFromMapData(Creature* creature)
                         {
                             AutoBalanceCreatureInfo* cInfo = c->CustomData.GetDefault<AutoBalanceCreatureInfo>("AutoBalanceCreatureInfo");
                             if (cInfo->isActive)
-                                totalLevel += c->GetLevel();
+                                totalLevel += cInfo->UnmodifiedLevel;
                         }
                         mapABInfo->avgCreatureLevel = totalLevel / mapABInfo->activeCreatureCount;
                     }
@@ -640,6 +639,8 @@ float getDefaultMultiplier(Map* map, AutoBalanceInflectionPointSettings inflecti
     // Get the max player count for the map
     //
     uint32 maxNumberOfPlayers = map->ToInstanceMap()->GetMaxPlayers();
+    if (maxNumberOfPlayers == 0)
+        return 1.0f;
 
     //
     // Get the adjustedPlayerCount for this instance
@@ -880,7 +881,8 @@ World_Multipliers getWorldMultiplier(Map* map, BaseValueType baseValueType)
         // Update the world multiplier accordingly
         //
 
-        worldMultiplier *= newBaseValue / originalBaseValue;
+        if (originalBaseValue != 0)
+            worldMultiplier *= newBaseValue / originalBaseValue;
 
         LOG_DEBUG("module.AutoBalance", "AutoBalance::getWorldMultiplier: Map {} ({}->{}) {} | worldMultiplier ({}) = worldMultiplier ({}) * newBaseValue ({}) / originalBaseValue ({})",
             map->GetMapName(),
@@ -1910,9 +1912,10 @@ void LoadForcedCreatureIdsFromString(std::string creatureIds, int forcedPlayerCo
 
     while (std::getline(creatureIdsStream, delimitedValue, ',')) // Process each Creature ID in the string, delimited by the comma - ","
     {
-        int creatureId = atoi(delimitedValue.c_str());
+        char* endPtr = nullptr;
+        long creatureId = strtol(delimitedValue.c_str(), &endPtr, 10);
 
-        if (creatureId >= 0)
+        if (endPtr != delimitedValue.c_str() && creatureId >= 0 && creatureId <= INT32_MAX)
             forcedCreatureIds[creatureId] = forcedPlayerCount;
     }
 }

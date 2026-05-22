@@ -11,9 +11,7 @@
 
 void AutoBalance_AllCreatureScript::OnBeforeCreatureSelectLevel(const CreatureTemplate* /*creatureTemplate*/, Creature* creature, uint8& level)
 {
-    Map* creatureMap = creature->GetMap();
-
-    if (creatureMap && creatureMap->IsDungeon())
+    if (creature->GetMap() && creature->GetMap()->IsDungeon())
     {
         LOG_DEBUG("module.AutoBalance", "AutoBalance:: ------------------------------------------------");
         LOG_DEBUG("module.AutoBalance", "AutoBalance_AllCreatureScript::OnBeforeCreatureSelectLevel: Creature {} ({}) | Entry ID: ({}) | Spawn ID: ({})",
@@ -121,14 +119,11 @@ void AutoBalance_AllCreatureScript::OnCreatureSelectLevel(const CreatureTemplate
             creature->GetSpawnId()
         );
 
-        if (creatureABInfo->isBrandNew)
-        {
-            LOG_DEBUG("module.AutoBalance", "AutoBalance_AllCreatureScript::OnCreatureSelectLevel: Creature {} ({}) | is no longer brand new.",
-                creature->GetName(),
-                creature->GetLevel()
-            );
-            creatureABInfo->isBrandNew = false;
-        }
+        LOG_DEBUG("module.AutoBalance", "AutoBalance_AllCreatureScript::OnCreatureSelectLevel: Creature {} ({}) | is no longer brand new.",
+            creature->GetName(),
+            creature->GetLevel()
+        );
+        creatureABInfo->isBrandNew = false;
 
         // Update the map's data if it is out of date
         UpdateMapDataIfNeeded(creature->GetMap());
@@ -159,7 +154,7 @@ void AutoBalance_AllCreatureScript::OnCreatureSelectLevel(const CreatureTemplate
 
 void AutoBalance_AllCreatureScript::OnCreatureAddWorld(Creature* creature)
 {
-    if (creature->GetMap()->IsDungeon())
+    if (creature->GetMap() && creature->GetMap()->IsDungeon())
     {
         Map* creatureMap = creature->GetMap();
         InstanceMap* instanceMap = creatureMap->ToInstanceMap();
@@ -211,7 +206,7 @@ void AutoBalance_AllCreatureScript::OnCreatureAddWorld(Creature* creature)
 
 void AutoBalance_AllCreatureScript::OnCreatureRemoveWorld(Creature* creature)
 {
-    if (creature->GetMap()->IsDungeon())
+    if (creature->GetMap() && creature->GetMap()->IsDungeon())
     {
         LOG_DEBUG("module.AutoBalance", "AutoBalance:: ------------------------------------------------");
 
@@ -371,7 +366,7 @@ bool AutoBalance_AllCreatureScript::ResetCreatureIfNeeded(Creature* creature)
         CreatureBaseStats const* origCreatureBaseStats = sObjectMgr->GetCreatureBaseStats(unmodifiedLevel, creatureTemplate->unit_class);
 
         // health
-        float currentHealthPercent = (float)creature->GetHealth() / (float)creature->GetMaxHealth();
+        float currentHealthPercent = creature->GetMaxHealth() > 0 ? (float)creature->GetHealth() / (float)creature->GetMaxHealth() : 1.0f;
         creature->SetMaxHealth(origCreatureBaseStats->GenerateHealth(creatureTemplate));
         creature->SetHealth((float)origCreatureBaseStats->GenerateHealth(creatureTemplate) * currentHealthPercent);
 

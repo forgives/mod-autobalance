@@ -5,6 +5,8 @@
 #include "ABMapInfo.h"
 #include "ABUtils.h"
 
+#include <algorithm>
+
 void AutoBalance_UnitScript::ModifyPeriodicDamageAurasTick(Unit* target, Unit* source, uint32& amount, SpellInfo const* spellInfo)
 {
     // if the spell is negative (damage), we need to flip the sign
@@ -63,7 +65,8 @@ void AutoBalance_UnitScript::ModifyHealReceived(Unit* target, Unit* source, uint
     if (_debug_damage_and_healing)
         _Debug_Output("ModifyHealReceived", target, source, amount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_BEFORE, spellInfo->SpellName[0], spellInfo->Id);
 
-    amount = _Modify_Damage_Healing(target, source, amount, spellInfo);
+    int32 adjustedAmount = _Modify_Damage_Healing(target, source, amount, spellInfo);
+    amount = static_cast<uint32>(std::max(0, adjustedAmount));
 
     if (_debug_damage_and_healing)
         _Debug_Output("ModifyHealReceived", target, source, amount, AUTOBALANCE_DAMAGE_HEALING_DEBUG_PHASE_AFTER, spellInfo->SpellName[0], spellInfo->Id);
@@ -80,7 +83,7 @@ void AutoBalance_UnitScript::OnAuraApply(Unit* unit, Aura* aura)
         uint32 auraDuration = _Modifier_CCDuration(unit, aura->GetCaster(), aura);
 
         // only update if we decided to change it
-        if (auraDuration != (float)aura->GetDuration())
+        if (auraDuration != static_cast<uint32>(aura->GetDuration()))
         {
             if (_debug_damage_and_healing)
                 LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::OnAuraApply(): Spell '{}' had it's duration adjusted ({}->{}).",
@@ -171,9 +174,9 @@ int32 AutoBalance_UnitScript::_Modify_Damage_Healing(Unit* target, Unit* source,
     // Pre-flight Checks
     //
 
-    // only debug if the source or target is a player
-    bool _debug_damage_and_healing = ((source && (source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer())) || (target && target->GetTypeId() == TYPEID_PLAYER));
-    _debug_damage_and_healing = (source && source->GetMap()->GetInstanceId());
+    // only debug if we're in an instance and the source or target is a player
+    bool _debug_damage_and_healing = source && source->GetMap()->GetInstanceId() &&
+        ((source->GetTypeId() == TYPEID_PLAYER || source->IsControlledByPlayer()) || (target && target->GetTypeId() == TYPEID_PLAYER));
 
     // check that we're enabled globally, else return the original value
     if (!EnableGlobal)
@@ -184,14 +187,13 @@ int32 AutoBalance_UnitScript::_Modify_Damage_Healing(Unit* target, Unit* source,
         return amount;
     }
 
-    // if the source is gone (logged off? despawned?), use the same target and source.
-    // hacky, but better than crashing or having the damage go to 1.0x
+    // if the source is gone (logged off? despawned?), return the original amount
     if (!source)
     {
         if (_debug_damage_and_healing)
-            LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::_Modify_Damage_Healing: Source is null, using target as source.");
+            LOG_DEBUG("module.AutoBalance_DamageHealingCC", "AutoBalance_UnitScript::_Modify_Damage_Healing: Source is null, returning original value of ({}).", amount);
 
-        source = target;
+        return amount;
     }
 
     // make sure the source and target are in an instance, else return the original damage

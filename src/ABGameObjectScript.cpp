@@ -165,6 +165,8 @@ int32 AutoBalance_GameObjectScript::_Calculate_Amount_For_GameObject(GameObject*
     uint32 realMaxHealth = target->GetGOValue()->Building.MaxHealth;
 
     uint32 scaledMaxHealth = realMaxHealth * multiplier;
+    if (scaledMaxHealth == 0)
+        return amount;
     float percentDamageOfScaledMaxHealth = (float)amount / (float)scaledMaxHealth;
 
     uint32 scaledAmount = realMaxHealth * percentDamageOfScaledMaxHealth;
